@@ -32718,18 +32718,85 @@ end
 end
 end
 
+local function __winduiCountValues(b)
+local d=0
+for e in next,b or{}do d=d+1 end
+return d
+end
+
+local function __winduiYieldRefresh(b,d)
+if af.TouchEnabled and d>=60 and b%20==0 then
+task.wait()
+end
+end
+
+local function __winduiNormalizeMulti()
+if ap.Multi and typeof(ap.Value)=="string"then
+for b,d in next,ap.Values or{}do
+if typeof(d)=="table"then
+if d.Title==ap.Value then
+ap.Value={d}
+return
+end
+elseif d==ap.Value then
+ap.Value={ap.Value}
+return
+end
+end
+end
+end
+
+local function __winduiSyncSelection()
+local b={}
+if ap.Multi then
+if typeof(ap.Value)=="table"then
+for d,e in ipairs(ap.Value)do
+b[typeof(e)=="table"and e.Title or e]=true
+end
+end
+else
+local d=typeof(ap.Value)=="table"and ap.Value.Title or ap.Value
+if d~=nil then b[d]=true end
+end
+for d,e in next,ap.Tabs do
+local f=b[e.Name]==true
+e.Selected=f
+if e.Locked then
+e.UIElements.TabItem.ImageTransparency=1
+e.UIElements.TabItem.Frame.Title.TextLabel.TextTransparency=0.6
+if e.UIElements.TabIcon then e.UIElements.TabIcon.ImageLabel.ImageTransparency=0.6 end
+elseif f then
+e.UIElements.TabItem.ImageTransparency=an
+e.UIElements.TabItem.Frame.Title.TextLabel.TextTransparency=0
+if e.UIElements.TabIcon then e.UIElements.TabIcon.ImageLabel.ImageTransparency=0 end
+else
+e.UIElements.TabItem.ImageTransparency=1
+e.UIElements.TabItem.Frame.Title.TextLabel.TextTransparency=ar=="Dropdown"and 0.4 or 0.05
+if e.UIElements.TabIcon then e.UIElements.TabIcon.ImageLabel.ImageTransparency=ar=="Dropdown"and 0.2 or 0 end
+end
+end
+end
+
 function as.Refresh(au,av)
 if ao.Window.Destroyed then
 return
 end
 
-for aw,ax in next,ap.UIElements.Menu.Frame.ScrollingFrame:GetChildren()do
+local __valueCount=__winduiCountValues(av)
+local __existing=ap.UIElements.Menu.Frame.ScrollingFrame:GetChildren()
+local __destroyIndex=0
+for aw,ax in next,__existing do
 if not ax:IsA"UIListLayout"then
 ax:Destroy()
+__destroyIndex=__destroyIndex+1
+__winduiYieldRefresh(__destroyIndex,#__existing)
 end
 end
 
+ap.Values=av
+__winduiNormalizeMulti()
 ap.Tabs={}
+local __refreshIndex=0
 
 if ap.SearchBarEnabled then
 if not at then
@@ -32740,9 +32807,9 @@ ay.UIElements.TabItem.Visible=true
 else
 ay.UIElements.TabItem.Visible=false
 end
+end
 RecalculateListSize()
 RecalculateCanvasSize()
-end
 end,true)
 at.Size=UDim2.new(1,0,0,aq.SearchBarHeight)
 at.Position=UDim2.new(0,0,0,0)
@@ -32882,20 +32949,6 @@ ay.UIElements.TabIcon.ImageLabel.ImageTransparency=0.6
 end
 end
 
-if ap.Multi and typeof(ap.Value)=="string"then
-for aA,aB in next,ap.Values do
-if typeof(aB)=="table"then
-if aB.Title==ap.Value then
-ap.Value={aB}
-end
-else
-if aB==ap.Value then
-ap.Value={ap.Value}
-end
-end
-end
-end
-
 if ap.Multi then
 local aA=false
 if typeof(ap.Value)=="table"then
@@ -32923,8 +32976,6 @@ end
 end
 
 ap.Tabs[aw]=ay
-
-as:Display()
 
 if ar=="Dropdown"then
 ak.AddSignal(ay.UIElements.TabItem.MouseButton1Click,function()
@@ -33007,12 +33058,15 @@ Callback(ax.Callback or function()end)
 end)
 end
 
-RecalculateCanvasSize()
-RecalculateListSize()
 else a.load'S'
 :New{Parent=ap.UIElements.Menu.Frame.ScrollingFrame}
 end
+__refreshIndex=__refreshIndex+1
+__winduiYieldRefresh(__refreshIndex,__valueCount)
 end
+
+RecalculateCanvasSize()
+RecalculateListSize()
 
 
 
@@ -33030,8 +33084,6 @@ ap.UIElements.MenuCanvas.Size.Y.Scale,
 ap.UIElements.MenuCanvas.Size.Y.Offset
 )
 Callback()
-
-ap.Values=av
 end
 
 as:Refresh(ap.Values)
@@ -33046,7 +33098,9 @@ else
 ap.Value=nil
 end
 end
-as:Refresh(ap.Values)
+__winduiNormalizeMulti()
+__winduiSyncSelection()
+Callback()
 end
 
 RecalculateListSize()
