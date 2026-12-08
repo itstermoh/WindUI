@@ -138,6 +138,7 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 	end
 
 	local SearchLabel
+	local SearchGeneration = 0
 
 	function DropdownModule:Display()
 		local Values = Dropdown.Values
@@ -350,12 +351,34 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 		if Dropdown.SearchBarEnabled then
 			if not SearchLabel then
 				SearchLabel = CreateInput("Search...", "search", Dropdown.UIElements.Menu, nil, function(val)
+					SearchGeneration = SearchGeneration + 1
+					local Generation = SearchGeneration
+					local Needle = string.lower(tostring(val or ""))
+					local TabCount = CountValues(Dropdown.Tabs)
+					local Processed = 0
+
 					for _, tab in next, Dropdown.Tabs do
-						if string.find(string.lower(tab.Name), string.lower(val), 1, true) then
-							tab.UIElements.TabItem.Visible = true
-						else
-							tab.UIElements.TabItem.Visible = false
+						if Generation ~= SearchGeneration then
+							return
 						end
+
+						local SearchName = tab.SearchName
+							or string.lower(tostring(tab.Name or ""))
+						tab.UIElements.TabItem.Visible =
+							Needle == ""
+							or string.find(SearchName, Needle, 1, true) ~= nil
+
+						Processed = Processed + 1
+						if UserInputService.TouchEnabled
+							and TabCount >= 60
+							and Processed % 24 == 0
+						then
+							task.wait()
+						end
+					end
+
+					if Generation ~= SearchGeneration then
+						return
 					end
 					RecalculateListSize()
 					RecalculateCanvasSize()
@@ -370,6 +393,7 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 			if Tab.Type ~= "Divider" then
 				local TabMain = {
 					Name = typeof(Tab) == "table" and Tab.Title or Tab,
+					SearchName = string.lower(tostring(typeof(Tab) == "table" and Tab.Title or Tab)),
 					Desc = typeof(Tab) == "table" and Tab.Desc or nil,
 					Icon = typeof(Tab) == "table" and Tab.Icon or nil,
 					IconSize = typeof(Tab) == "table" and Tab.IconSize or nil,
@@ -706,7 +730,11 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 			or Dropdown.DropdownFrame.UIElements.Main.MouseButton1Click
 		),
 		function()
-			DropdownModule:Open()
+			if Dropdown.Opened or Dropdown.UIElements.MenuCanvas.Visible then
+				DropdownModule:Close()
+			else
+				DropdownModule:Open()
+			end
 		end
 	)
 
