@@ -32615,19 +32615,14 @@ tostring(b.Locked==true),
 },"\31")
 end
 
-local function __winduiValuesEquivalent(b,d)
-if b==d then return true end
-if typeof(b)~="table"or typeof(d)~="table"then return false end
-local e=0
-for f,g in next,b do
-e=e+1
-if d[f]==nil or __winduiComparableValue(g)~=__winduiComparableValue(d[f])then
-return false
+local function __winduiValuesSignature(b)
+if typeof(b)~="table"then return tostring(b)end
+local d={}
+for e,f in next,b do
+d[#d+1]=tostring(e).."\30"..__winduiComparableValue(f)
 end
-end
-local f=0
-for g in next,d do f=f+1 end
-return e==f
+table.sort(d)
+return table.concat(d,"\29")
 end
 
 function as.Display(au)
@@ -32810,7 +32805,8 @@ if ao.Window.Destroyed then
 return
 end
 
-if next(ap.Tabs)~=nil and __winduiValuesEquivalent(ap.Values,av)then
+local __nextValuesSignature=__winduiValuesSignature(av)
+if next(ap.Tabs)~=nil and ap._ValuesSignature==__nextValuesSignature then
 ap.Values=av
 __winduiNormalizeMulti()
 __winduiSyncSelection()
@@ -32818,6 +32814,7 @@ RecalculateCanvasSize()
 RecalculateListSize()
 return
 end
+ap._ValuesSignature=__nextValuesSignature
 
 local __valueCount=__winduiCountValues(av)
 local __existing=ap.UIElements.Menu.Frame.ScrollingFrame:GetChildren()
