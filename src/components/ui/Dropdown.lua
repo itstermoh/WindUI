@@ -255,18 +255,97 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 		end
 	end
 
+	-- Performance patch: keep dropdown refresh linear and yield large rebuilds.
+	local function CountValues(Values)
+		local Count = 0
+		for _ in next, Values or {} do
+			Count = Count + 1
+		end
+		return Count
+	end
+
+	local function YieldRefreshBatch(Index, Count)
+		if UserInputService.TouchEnabled and Count >= 60 and Index % 20 == 0 then
+			task.wait()
+		end
+	end
+
+	local function NormalizeMultiValue()
+		if Dropdown.Multi and typeof(Dropdown.Value) == "string" then
+			for _, Item in next, Dropdown.Values or {} do
+				if typeof(Item) == "table" then
+					if Item.Title == Dropdown.Value then
+						Dropdown.Value = { Item }
+						return
+					end
+				elseif Item == Dropdown.Value then
+					Dropdown.Value = { Dropdown.Value }
+					return
+				end
+			end
+		end
+	end
+
+	local function SyncSelectionVisuals()
+		local Selected = {}
+		if Dropdown.Multi then
+			if typeof(Dropdown.Value) == "table" then
+				for _, Item in ipairs(Dropdown.Value) do
+					Selected[typeof(Item) == "table" and Item.Title or Item] = true
+				end
+			end
+		else
+			local CurrentValue = typeof(Dropdown.Value) == "table" and Dropdown.Value.Title or Dropdown.Value
+			if CurrentValue ~= nil then
+				Selected[CurrentValue] = true
+			end
+		end
+
+		for _, TabMain in next, Dropdown.Tabs do
+			local IsSelected = Selected[TabMain.Name] == true
+			TabMain.Selected = IsSelected
+			if TabMain.Locked then
+				TabMain.UIElements.TabItem.ImageTransparency = 1
+				TabMain.UIElements.TabItem.Frame.Title.TextLabel.TextTransparency = 0.6
+				if TabMain.UIElements.TabIcon then
+					TabMain.UIElements.TabIcon.ImageLabel.ImageTransparency = 0.6
+				end
+			elseif IsSelected then
+				TabMain.UIElements.TabItem.ImageTransparency = TabBackgroundTransparency
+				TabMain.UIElements.TabItem.Frame.Title.TextLabel.TextTransparency = 0
+				if TabMain.UIElements.TabIcon then
+					TabMain.UIElements.TabIcon.ImageLabel.ImageTransparency = 0
+				end
+			else
+				TabMain.UIElements.TabItem.ImageTransparency = 1
+				TabMain.UIElements.TabItem.Frame.Title.TextLabel.TextTransparency = Type == "Dropdown" and 0.4 or 0.05
+				if TabMain.UIElements.TabIcon then
+					TabMain.UIElements.TabIcon.ImageLabel.ImageTransparency = Type == "Dropdown" and 0.2 or 0
+				end
+			end
+		end
+	end
+
 	function DropdownModule:Refresh(Values)
 		if Config.Window.Destroyed then
 			return
 		end
 
-		for _, Elementt in next, Dropdown.UIElements.Menu.Frame.ScrollingFrame:GetChildren() do
+		local ValueCount = CountValues(Values)
+		local ExistingChildren = Dropdown.UIElements.Menu.Frame.ScrollingFrame:GetChildren()
+		local DestroyIndex = 0
+		for _, Elementt in next, ExistingChildren do
 			if not Elementt:IsA("UIListLayout") then
 				Elementt:Destroy()
+				DestroyIndex = DestroyIndex + 1
+				YieldRefreshBatch(DestroyIndex, #ExistingChildren)
 			end
 		end
 
+		Dropdown.Values = Values
+		NormalizeMultiValue()
 		Dropdown.Tabs = {}
+		local RefreshIndex = 0
 
 		if Dropdown.SearchBarEnabled then
 			if not SearchLabel then
@@ -277,9 +356,9 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 						else
 							tab.UIElements.TabItem.Visible = false
 						end
-						RecalculateListSize()
-						RecalculateCanvasSize()
 					end
+					RecalculateListSize()
+					RecalculateCanvasSize()
 				end, true)
 				SearchLabel.Size = UDim2.new(1, 0, 0, Element.SearchBarHeight)
 				SearchLabel.Position = UDim2.new(0, 0, 0, 0)
@@ -419,20 +498,6 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 					end
 				end
 
-				if Dropdown.Multi and typeof(Dropdown.Value) == "string" then
-					for _, i in next, Dropdown.Values do
-						if typeof(i) == "table" then
-							if i.Title == Dropdown.Value then
-								Dropdown.Value = { i }
-							end
-						else
-							if i == Dropdown.Value then
-								Dropdown.Value = { Dropdown.Value }
-							end
-						end
-					end
-				end
-
 				if Dropdown.Multi then
 					local found = false
 					if typeof(Dropdown.Value) == "table" then
@@ -461,7 +526,6 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 
 				Dropdown.Tabs[Index] = TabMain
 
-				DropdownModule:Display()
 
 				if Type == "Dropdown" then
 					Creator.AddSignal(TabMain.UIElements.TabItem.MouseButton1Click, function()
@@ -544,12 +608,15 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 					end)
 				end
 
-				RecalculateCanvasSize()
-				RecalculateListSize()
 			else
 				require("../../elements/Divider"):New({ Parent = Dropdown.UIElements.Menu.Frame.ScrollingFrame })
 			end
+			RefreshIndex = RefreshIndex + 1
+			YieldRefreshBatch(RefreshIndex, ValueCount)
 		end
+
+		RecalculateCanvasSize()
+		RecalculateListSize()
 
 		-- local maxWidth = Dropdown.MenuWidth or 0
 		-- if maxWidth == 0 then
@@ -568,7 +635,6 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 		)
 		Callback()
 
-		Dropdown.Values = Values
 	end
 
 	DropdownModule:Refresh(Dropdown.Values)
@@ -583,7 +649,9 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 				Dropdown.Value = nil
 			end
 		end
-		DropdownModule:Refresh(Dropdown.Values)
+		NormalizeMultiValue()
+		SyncSelectionVisuals()
+		Callback()
 	end
 
 	RecalculateListSize()
