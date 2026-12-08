@@ -32603,6 +32603,33 @@ end
 local at
 local __winduiSearchGeneration=0
 
+local function __winduiComparableValue(b)
+if typeof(b)~="table"then return tostring(b)end
+return table.concat({
+tostring(b.Type or""),
+tostring(b.Title or""),
+tostring(b.Desc or""),
+tostring(b.Icon or""),
+tostring(b.IconSize or""),
+tostring(b.Locked==true),
+},"\31")
+end
+
+local function __winduiValuesEquivalent(b,d)
+if b==d then return true end
+if typeof(b)~="table"or typeof(d)~="table"then return false end
+local e=0
+for f,g in next,b do
+e=e+1
+if d[f]==nil or __winduiComparableValue(g)~=__winduiComparableValue(d[f])then
+return false
+end
+end
+local f=0
+for g in next,d do f=f+1 end
+return e==f
+end
+
 function as.Display(au)
 local av=ap.Values
 local aw=""
@@ -32783,6 +32810,15 @@ if ao.Window.Destroyed then
 return
 end
 
+if next(ap.Tabs)~=nil and __winduiValuesEquivalent(ap.Values,av)then
+ap.Values=av
+__winduiNormalizeMulti()
+__winduiSyncSelection()
+RecalculateCanvasSize()
+RecalculateListSize()
+return
+end
+
 local __valueCount=__winduiCountValues(av)
 local __existing=ap.UIElements.Menu.Frame.ScrollingFrame:GetChildren()
 local __destroyIndex=0
@@ -32807,6 +32843,10 @@ local ax=__winduiSearchGeneration
 local ay=string.lower(tostring(aw or""))
 local az=__winduiCountValues(ap.Tabs)
 local aA=0
+if af.TouchEnabled and az>=60 then
+task.wait(0.035)
+if ax~=__winduiSearchGeneration then return end
+end
 for aB,b in next,ap.Tabs do
 if ax~=__winduiSearchGeneration then
 return
