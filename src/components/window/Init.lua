@@ -51,6 +51,7 @@ return function(Config)
 		TopBarButtonIconSize = Config.TopBarButtonIconSize,
 
 		ToggleKey = Config.ToggleKey,
+		Keybinds = {},
 		ElementsRadius = Config.ElementsRadius,
 		Radius = Config.Radius or 16,
 		Transparent = Config.Transparent or false,
@@ -153,17 +154,17 @@ return function(Config)
 
 	local ResizeHandle = New("Frame", {
 		Size = UDim2.new(0, 32, 0, 32),
-		Position = UDim2.new(1, -24, 1, -24),
+		Position = UDim2.new(1, 0, 1, 0),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundTransparency = 1,
 		ZIndex = 99,
 		Active = true,
 	}, {
 		New("ImageLabel", {
-			Size = UDim2.new(0, 48, 0, 48),
+			Size = UDim2.new(0, 48 * 2, 0, 48 * 2),
 			BackgroundTransparency = 1,
 			Image = "rbxassetid://120997033468887",
-			Position = UDim2.new(0.5, 0, 0.5, 0),
+			Position = UDim2.new(0.5, -16, 0.5, -16),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			ImageTransparency = 1, -- .8; .35
 		}),
@@ -1152,8 +1153,65 @@ return function(Config)
 		end
 	end)
 
+	local function normalizeKeyCode(keycode)
+		if typeof(keycode) == "EnumItem"
+			and keycode.EnumType == Enum.KeyCode
+		then
+			return keycode
+		end
+		if type(keycode) == "string" then
+			return Enum.KeyCode[keycode]
+		end
+		return nil
+	end
+
 	function Window:SetToggleKey(keycode)
-		Window.ToggleKey = keycode
+		Window.ToggleKey = normalizeKeyCode(keycode)
+	end
+
+	function Window:BindKey(name, keycode, callback)
+		local id = tostring(name or "")
+		local resolved = normalizeKeyCode(keycode)
+		if id == "" or not resolved or type(callback) ~= "function" then
+			return nil
+		end
+
+		local binding = {
+			Name = id,
+			KeyCode = resolved,
+			Callback = callback,
+			Enabled = true,
+		}
+
+		function binding:SetKey(newKey)
+			local nextKey = normalizeKeyCode(newKey)
+			if not nextKey then
+				return false
+			end
+			self.KeyCode = nextKey
+			return true
+		end
+
+		function binding:SetEnabled(value)
+			self.Enabled = value ~= false
+		end
+
+		function binding:Destroy()
+			if Window.Keybinds[id] == self then
+				Window.Keybinds[id] = nil
+			end
+		end
+
+		Window.Keybinds[id] = binding
+		return binding
+	end
+
+	function Window:UnbindKey(name)
+		Window.Keybinds[tostring(name or "")] = nil
+	end
+
+	function Window:GetKeybinds()
+		return Window.Keybinds
 	end
 
 	function Window:SetTitle(text)
@@ -1649,13 +1707,21 @@ return function(Config)
 	end
 
 	Creator.AddSignal(UserInputService.InputBegan, function(input, isProcessed)
-		if isProcessed then
+		if isProcessed or UserInputService:GetFocusedTextBox() then
 			return
 		end
 
-		if Window.ToggleKey then
-			if input.KeyCode == Window.ToggleKey then
-				Window:Toggle()
+		if Window.ToggleKey and input.KeyCode == Window.ToggleKey then
+			Window:Toggle()
+		end
+
+		for _, binding in next, Window.Keybinds do
+			if binding.Enabled
+				and input.KeyCode == binding.KeyCode
+			then
+				task.spawn(function()
+					Creator.SafeCallback(binding.Callback, input)
+				end)
 			end
 		end
 	end)
