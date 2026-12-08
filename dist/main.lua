@@ -32601,6 +32601,7 @@ at.AbsolutePosition.Y+at.AbsoluteSize.Y-ax+(aq.MenuPadding*2)
 end
 
 local at
+local __winduiSearchGeneration=0
 
 function as.Display(au)
 local av=ap.Values
@@ -32801,12 +32802,24 @@ local __refreshIndex=0
 if ap.SearchBarEnabled then
 if not at then
 at=aj("Search...","search",ap.UIElements.Menu,nil,function(aw)
-for ax,ay in next,ap.Tabs do
-if string.find(string.lower(ay.Name),string.lower(aw),1,true)then
-ay.UIElements.TabItem.Visible=true
-else
-ay.UIElements.TabItem.Visible=false
+__winduiSearchGeneration=__winduiSearchGeneration+1
+local ax=__winduiSearchGeneration
+local ay=string.lower(tostring(aw or""))
+local az=__winduiCountValues(ap.Tabs)
+local aA=0
+for aB,b in next,ap.Tabs do
+if ax~=__winduiSearchGeneration then
+return
 end
+local d=b.SearchName or string.lower(tostring(b.Name or""))
+b.UIElements.TabItem.Visible=ay==""or string.find(d,ay,1,true)~=nil
+aA=aA+1
+if af.TouchEnabled and az>=60 and aA%24==0 then
+task.wait()
+end
+end
+if ax~=__winduiSearchGeneration then
+return
 end
 RecalculateListSize()
 RecalculateCanvasSize()
@@ -32821,6 +32834,7 @@ for aw,ax in next,av do
 if ax.Type~="Divider"then
 local ay={
 Name=typeof(ax)=="table"and ax.Title or ax,
+SearchName=string.lower(tostring(typeof(ax)=="table"and ax.Title or ax)),
 Desc=typeof(ax)=="table"and ax.Desc or nil,
 Icon=typeof(ax)=="table"and ax.Icon or nil,
 IconSize=typeof(ax)=="table"and ax.IconSize or nil,
@@ -33155,7 +33169,11 @@ ap.UIElements.Dropdown and ap.UIElements.Dropdown.MouseButton1Click
 or ap.DropdownFrame.UIElements.Main.MouseButton1Click
 ),
 function()
+if ap.Opened or ap.UIElements.MenuCanvas.Visible then
+as:Close()
+else
 as:Open()
+end
 end
 )
 
