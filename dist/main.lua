@@ -37380,6 +37380,7 @@ MaxSize=av.MaxSize or Vector2.new(850,560),
 TopBarButtonIconSize=av.TopBarButtonIconSize,
 
 ToggleKey=av.ToggleKey,
+Keybinds={},
 ElementsRadius=av.ElementsRadius,
 Radius=av.Radius or 16,
 Transparent=av.Transparent or false,
@@ -37482,17 +37483,17 @@ end
 
 local az=ao("Frame",{
 Size=UDim2.new(0,32,0,32),
-Position=UDim2.new(1,-24,1,-24),
+Position=UDim2.new(1,0,1,0),
 AnchorPoint=Vector2.new(0.5,0.5),
 BackgroundTransparency=1,
 ZIndex=99,
 Active=true,
 },{
 ao("ImageLabel",{
-Size=UDim2.new(0,48,0,48),
+Size=UDim2.new(0,96,0,96),
 BackgroundTransparency=1,
 Image="rbxassetid://120997033468887",
-Position=UDim2.new(0.5,0,0.5,0),
+Position=UDim2.new(0.5,-16,0.5,-16),
 AnchorPoint=Vector2.new(0.5,0.5),
 ImageTransparency=1,
 }),
@@ -38481,8 +38482,49 @@ aw.OpenButtonMain:SetIcon(aw.Icon)
 end
 end)
 
+local function __winduiNormalizeKeyCode(B)
+if typeof(B)=="EnumItem"and B.EnumType==Enum.KeyCode then
+return B
+end
+if type(B)=="string"then
+return Enum.KeyCode[B]
+end
+return nil
+end
+
 function aw.SetToggleKey(B,C)
-aw.ToggleKey=C
+aw.ToggleKey=__winduiNormalizeKeyCode(C)
+end
+
+function aw.BindKey(B,C,F,G)
+local H=tostring(C or"")
+local J=__winduiNormalizeKeyCode(F)
+if H==""or not J or type(G)~="function"then
+return nil
+end
+local L={Name=H,KeyCode=J,Callback=G,Enabled=true}
+function L.SetKey(M,N)
+local O=__winduiNormalizeKeyCode(N)
+if not O then return false end
+M.KeyCode=O
+return true
+end
+function L.SetEnabled(M,N)
+M.Enabled=N~=false
+end
+function L.Destroy(M)
+if aw.Keybinds[H]==M then aw.Keybinds[H]=nil end
+end
+aw.Keybinds[H]=L
+return L
+end
+
+function aw.UnbindKey(B,C)
+aw.Keybinds[tostring(C or"")]=nil
+end
+
+function aw.GetKeybinds(B)
+return aw.Keybinds
 end
 
 function aw.SetTitle(B,C)
@@ -38978,13 +39020,17 @@ end)
 end
 
 an.AddSignal(af.InputBegan,function(F,G)
-if G then
+if G or af:GetFocusedTextBox()then
 return
 end
-
-if aw.ToggleKey then
-if F.KeyCode==aw.ToggleKey then
+if aw.ToggleKey and F.KeyCode==aw.ToggleKey then
 aw:Toggle()
+end
+for H,J in next,aw.Keybinds do
+if J.Enabled and F.KeyCode==J.KeyCode then
+task.spawn(function()
+an.SafeCallback(J.Callback,F)
+end)
 end
 end
 end)
