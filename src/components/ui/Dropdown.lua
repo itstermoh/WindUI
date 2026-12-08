@@ -154,29 +154,20 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 		}, "\31")
 	end
 
-	local function ValuesEquivalent(left, right)
-		if left == right then
-			return true
-		end
-		if typeof(left) ~= "table" or typeof(right) ~= "table" then
-			return false
+	local function ValuesSignature(values)
+		if typeof(values) ~= "table" then
+			return tostring(values)
 		end
 
-		local leftCount = 0
-		for key, value in next, left do
-			leftCount += 1
-			if right[key] == nil
-				or ComparableValue(value) ~= ComparableValue(right[key])
-			then
-				return false
-			end
+		local parts = {}
+		for key, value in next, values do
+			parts[#parts + 1] =
+				tostring(key)
+				.. "\30"
+				.. ComparableValue(value)
 		end
-
-		local rightCount = 0
-		for _ in next, right do
-			rightCount += 1
-		end
-		return leftCount == rightCount
+		table.sort(parts)
+		return table.concat(parts, "\29")
 	end
 
 	function DropdownModule:Display()
@@ -371,8 +362,9 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 			return
 		end
 
+		local NextValuesSignature = ValuesSignature(Values)
 		if next(Dropdown.Tabs) ~= nil
-			and ValuesEquivalent(Dropdown.Values, Values)
+			and Dropdown._ValuesSignature == NextValuesSignature
 		then
 			Dropdown.Values = Values
 			NormalizeMultiValue()
@@ -381,6 +373,7 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 			RecalculateListSize()
 			return
 		end
+		Dropdown._ValuesSignature = NextValuesSignature
 
 		local ValueCount = CountValues(Values)
 		local ExistingChildren = Dropdown.UIElements.Menu.Frame.ScrollingFrame:GetChildren()
