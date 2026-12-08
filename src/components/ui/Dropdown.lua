@@ -140,6 +140,45 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 	local SearchLabel
 	local SearchGeneration = 0
 
+	local function ComparableValue(value)
+		if typeof(value) ~= "table" then
+			return tostring(value)
+		end
+		return table.concat({
+			tostring(value.Type or ""),
+			tostring(value.Title or ""),
+			tostring(value.Desc or ""),
+			tostring(value.Icon or ""),
+			tostring(value.IconSize or ""),
+			tostring(value.Locked == true),
+		}, "\31")
+	end
+
+	local function ValuesEquivalent(left, right)
+		if left == right then
+			return true
+		end
+		if typeof(left) ~= "table" or typeof(right) ~= "table" then
+			return false
+		end
+
+		local leftCount = 0
+		for key, value in next, left do
+			leftCount += 1
+			if right[key] == nil
+				or ComparableValue(value) ~= ComparableValue(right[key])
+			then
+				return false
+			end
+		end
+
+		local rightCount = 0
+		for _ in next, right do
+			rightCount += 1
+		end
+		return leftCount == rightCount
+	end
+
 	function DropdownModule:Display()
 		local Values = Dropdown.Values
 		local Str = ""
@@ -332,6 +371,17 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 			return
 		end
 
+		if next(Dropdown.Tabs) ~= nil
+			and ValuesEquivalent(Dropdown.Values, Values)
+		then
+			Dropdown.Values = Values
+			NormalizeMultiValue()
+			SyncSelectionVisuals()
+			RecalculateCanvasSize()
+			RecalculateListSize()
+			return
+		end
+
 		local ValueCount = CountValues(Values)
 		local ExistingChildren = Dropdown.UIElements.Menu.Frame.ScrollingFrame:GetChildren()
 		local DestroyIndex = 0
@@ -356,6 +406,13 @@ function DropdownMenu.New(Config, Dropdown, Element, Type)
 					local Needle = string.lower(tostring(val or ""))
 					local TabCount = CountValues(Dropdown.Tabs)
 					local Processed = 0
+
+					if UserInputService.TouchEnabled and TabCount >= 60 then
+						task.wait(0.035)
+						if Generation ~= SearchGeneration then
+							return
+						end
+					end
 
 					for _, tab in next, Dropdown.Tabs do
 						if Generation ~= SearchGeneration then
